@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Playlist Tonio COCCO</title>
+  <meta name="description" content="Spoti'stat met en forme votre playlist : top artistes, distribution des genres, liste des morceaux et albums populaires.">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="css/styles.css" rel="stylesheet">
+</head>
+
+<body x-data="spotistat" x-init="init()">
+  <a class="ss-skip" href="#contenu">Aller au contenu principal</a>
+
+  <header class="topbar">
+    <h1>Les musiques de Tonio</h1>
+    <p>Playlist personnelle</p>
+    <p class="quick" x-cloak x-show="!erreur">
+      <span x-text="tracks.length + ' morceaux'"></span>·
+      <span x-text="nbArtistes + ' artistes'"></span>·
+      <span x-text="dureeTotale"></span>
+    </p>
+  </header>
+
+  <main id="contenu" class="container py-4 py-lg-5">
+
+    <div class="alert alert-warning" role="alert" x-show="erreur" x-cloak>
+      <strong>Impossible de charger les données.</strong>
+      Ouvrez le site via un serveur local (<code>python3 -m http.server</code> → <code>http://localhost:8000</code>) ou l'extension « Live Server ».
+    </div>
+
+    <section class="mb-5" aria-label="Statistiques">
+      <div class="row g-4">
+        <div class="col-lg-7">
+          <div class="card-ss h-100">
+            <div class="card-ss__head">Top 10 des Artistes</div>
+            <div class="card-ss__body">
+              <div class="chart-box" style="height:360px">
+                <canvas id="chartArtistes" role="img"
+                        aria-label="Histogramme du nombre de morceaux par artiste (top 10)."></canvas>
+              </div>
+              <table class="ss-visually-hidden">
+                <caption>Nombre de morceaux par artiste</caption>
+                <thead><tr><th>Artiste</th><th>Morceaux</th></tr></thead>
+                <tbody>
+                  <template x-for="a in podiumComplet.slice(0,10)" :key="a.nom">
+                    <tr><td x-text="a.nom"></td><td x-text="a.nb"></td></tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="card-ss h-100">
+            <div class="card-ss__head">Distribution des Genres</div>
+            <div class="card-ss__body">
+              <div class="row align-items-center g-3">
+                <div class="col-7">
+                  <div class="chart-box" style="height:250px">
+                    <canvas id="chartGenres" role="img"
+                            aria-label="Camembert de distribution des genres musicaux."></canvas>
+                  </div>
+                </div>
+                <div class="col-5">
+                  <ul class="legend" x-cloak>
+                    <template x-for="(g,i) in genresGraphe" :key="g.nom">
+                      <li>
+                        <span class="sw" :style="'background:'+g.couleur"></span>
+                        <span x-text="g.nom"></span>
+                        <span class="c" x-text="g.nb"></span>
+                      </li>
+                    </template>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="mb-5" aria-labelledby="liste-titre">
+      <div class="card-ss">
+        <div class="table-head rose">
+          <h2 id="liste-titre">Liste des Morceaux</h2>
+          <div class="search" role="search">
+            <label class="ss-visually-hidden" for="recherche">Rechercher un morceau, un artiste ou un album</label>
+            <input id="recherche" type="search" placeholder="Rechercher…" autocomplete="off"
+                   x-model.debounce.200ms="q">
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="tracks">
+            <thead>
+              <tr>
+                <th scope="col" :aria-sort="ariaSort('name')">
+                  <button type="button" @click="trierPar('name')">Titre <span class="caret" x-text="caret('name')"></span></button>
+                </th>
+                <th scope="col" :aria-sort="ariaSort('artiste')">
+                  <button type="button" @click="trierPar('artiste')">Artiste <span class="caret" x-text="caret('artiste')"></span></button>
+                </th>
+                <th scope="col" :aria-sort="ariaSort('album')">
+                  <button type="button" @click="trierPar('album')">Album <span class="caret" x-text="caret('album')"></span></button>
+                </th>
+                <th scope="col" class="col-actions">Action</th>
+              </tr>
+            </thead>
+            <tbody x-cloak>
+              <template x-for="t in pistesVisibles" :key="t.id">
+                <tr>
+                  <td>
+                    <span class="t-name" x-text="t.name"></span>
+                    <span class="badge-e" x-show="t.explicit" title="Explicite" aria-label="Explicite">E</span>
+                  </td>
+                  <td class="t-sub" x-text="artistesDe(t)"></td>
+                  <td class="t-sub" x-text="t.album && t.album.name"></td>
+                  <td class="col-actions">
+                    <button type="button" class="btn-rose" @click="ouvrir(t)">
+                      <span aria-hidden="true">ⓘ</span> Détails
+                    </button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="text-muet text-center py-4 mb-0" x-show="!erreur && pistesVisibles.length===0" x-cloak>
+          Aucun morceau ne correspond à votre recherche.
+        </p>
+        <div class="px-3 py-2 text-muet small" x-cloak aria-live="polite"
+             x-text="pistesVisibles.length + ' morceau' + (pistesVisibles.length>1?'x':'') + ' affiché' + (pistesVisibles.length>1?'s':'')"></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="albums-titre">
+      <h2 id="albums-titre" class="section-title disp">Albums Populaires</h2>
+      <div class="row g-3" x-cloak>
+        <template x-for="al in albumsPopulaires" :key="al.id">
+          <div class="col-6 col-md-4 col-lg-3 col-xl-2">
+            <article class="album-card">
+              <div class="cover"><img :src="al.cover" :alt="'Pochette de ' + al.nom" loading="lazy"></div>
+              <div class="meta">
+                <div class="nm" x-text="al.nom"></div>
+                <div class="ar" x-text="al.artiste"></div>
+                <div class="date" x-text="al.date"></div>
+                <div class="badges">
+                  <span class="badge-titres" x-text="al.titres + ' titre' + (al.titres>1?'s':'')"></span>
+                  <span class="pop-badge" x-text="al.popularity + '/100'"></span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </template>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="ss-footer mt-5 py-4">
+    <div class="container d-flex flex-wrap justify-content-between gap-2 small">
+      <span><strong class="disp" style="color:var(--blue)">Spoti'stat</strong> - projet R212</span>
+    </div>
+  </footer>
+
+  <div class="modal fade" tabindex="-1" x-ref="modal" aria-labelledby="modal-titre" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content" x-cloak>
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="modal-titre">Détails du morceau</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+        </div>
+
+        <template x-if="selection">
+          <div class="modal-body">
+            <div class="row g-4">
+              <div class="col-md-5">
+                <img class="modal-cover" :src="pochette(selection)" :alt="'Pochette de ' + (selection.album && selection.album.name)">
+                <div class="mt-3 fw-bold" x-text="selection.album && selection.album.name"></div>
+                <div class="text-muet small"
+                     x-text="formatDate(selection.album && selection.album.release_date) + ' · ' + (selection.album && selection.album.total_tracks) + ' titre' + ((selection.album && selection.album.total_tracks)>1?'s':'')"></div>
+                <span class="album-pop-badge" x-text="'Popularité : ' + (selection.album && selection.album.popularity) + '/100'"></span>
+              </div>
+
+              <div class="col-md-7">
+                <h3 class="h5 mb-3" x-text="selection.name"></h3>
+
+                <div class="mb-3" x-show="selection.preview_url">
+                  <div class="fw-bold mb-1">Preview audio</div>
+                  <audio controls preload="none" :src="selection.preview_url"></audio>
+                </div>
+
+                <div class="fw-bold mb-1">Informations sur le morceau</div>
+                <div class="info-row">
+                  <span>Durée</span>
+                  <span class="badge-rose" x-text="dureeLisible(selection.duration_ms)"></span>
+                </div>
+                <div class="info-row">
+                  <span>Popularité</span>
+                  <span class="pop-line">
+                    <span class="bar"><span class="fill" :style="'width:'+selection.popularity+'%'"></span></span>
+                    <span class="val" x-text="selection.popularity + '/100'"></span>
+                  </span>
+                </div>
+                <div class="info-row">
+                  <span>Numéro de piste</span>
+                  <span x-text="selection.track_number"></span>
+                </div>
+                <div class="info-row">
+                  <span>Explicit</span>
+                  <span x-text="selection.explicit ? 'Oui' : 'Non'"></span>
+                </div>
+
+                <div class="fw-bold mt-3 mb-1">Artistes</div>
+                <template x-for="a in selection.artists" :key="a.id">
+                  <div class="artist-row">
+                    <img :src="avatar(a)" :alt="'Portrait de ' + a.name" loading="lazy">
+                    <div>
+                      <div class="nm" x-text="a.name"></div>
+                      <div class="mt" x-text="'Popularité : ' + a.popularity + '/100   Followers : ' + (a.followers && a.followers.total || 0).toLocaleString('fr-FR')"></div>
+                    </div>
+                  </div>
+                </template>
+
+                <template x-if="genresDe(selection).length">
+                  <div>
+                    <div class="fw-bold mt-3 mb-1">Genres</div>
+                    <template x-for="g in genresDe(selection)" :key="g">
+                      <span class="genre-chip" x-text="g"></span>
+                    </template>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <div class="modal-footer">
+          <a class="btn-deezer" :href="selection ? deezerUrl(selection) : '#'" target="_blank" rel="noopener">
+            <span aria-hidden="true">♪</span> Ouvrir dans Deezer
+          </a>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="data/data.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+          integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="js/app.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+</body>
+</html>
